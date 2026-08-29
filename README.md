@@ -1,0 +1,148 @@
+# Smart Home OS — production MAS
+
+Єдиний мультиагентний асистент розумного будинку: billing (Plan-and-Execute + RAG), tech (IoT + HITL), research (веб + звіти → backlog покращень).
+
+Репо: https://github.com/igor-bro/hw3_mas_production  
+Документація: [ARCHITECTURE.md](ARCHITECTURE.md) · [COMPARISON.md](COMPARISON.md) · [OWASP](docs/OWASP_MATRIX.md) · [Git](docs/COMMIT.md)
+
+## Архітектура
+
+```text
+User → input_guard → Supervisor(RouteDecision) → billing | tech | researcher | general
+
+billing:   Plan-and-Execute + search_knowledge + MCP get_energy_bill (+ HITL open_deposit)
+tech:      devices / alerts / tickets + knowledge_search (+ HITL set_device_state)
+research:  search_web → analyst → writer → HITL save_report
+           → improvement_backlog + індекс у Chroma (billing/home KB)
+follow-up: «Реалізуй рекомендацію #N зі звіту» → supervisor → billing | tech
+
+Memory: SqliteSaver (mas_state.db, локально) · Лог: trajectory.json (генерується при запуску)
+```
+
+## Структура проєкту
+
+| Файл                                  | Призначення                                        |
+| ------------------------------------- | -------------------------------------------------- |
+| `mas_langgraph.py`                    | Основний MAS (LangGraph)                           |
+| `improvement_backlog.py`              | Structured recommendations + RAG index + follow-up |
+| `mcp_server.py`                       | FastMCP: home + research tools, resources, prompts |
+| `research_kb.py`                      | Веб-пошук, fetch, curated KB, save_report          |
+| `tools_legacy.py` / `knowledge.py`    | Billing tools + фінансова RAG                      |
+| `tools_home.py` / `knowledge_home.py` | IoT tools + home RAG                               |
+| `guardrails.py` / `hitl.py`           | Input/tool/output/rate + HITL interrupt            |
+| `evals.py` / `red_team.py`            | Перевірки маршрутизації та безпеки                 |
+| `run_full_demo.py`                    | Автопрогін evals + MAS + HITL                      |
+| `mas_crewai.py`                       | Альтернатива CrewAI (порівняння)                   |
+
+## Встановлення
+
+```powershell
+cd "d:\HW Neoversity\Agent AI\hw3_mas_production"
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+# MISTRAL_API_KEY обов'язково; опційно TAVILY_API_KEY, LANGSMITH_*
+```
+
+## Швидкий прогін
+
+```powershell
+python run_full_demo.py
+```
+
+Або окремо:
+
+```powershell
+python evals.py
+python red_team.py
+python mas_langgraph.py --demo3 --thread demo
+```
+
+## Ручний прогін
+
+### 1. Evals / guardrails
+
+```powershell
+python evals.py
+python red_team.py
+python guardrails.py
+```
+
+### 2. MAS — три сценарії + follow-up
+
+```powershell
+python mas_langgraph.py --demo3 --thread manual-demo
+```
+
+Після research у відповіді — блок `Improvement backlog`. Follow-up:
+
+```powershell
+python mas_langgraph.py --query "Реалізуй рекомендацію #2 з останнього звіту" --thread manual-demo-2 --continue-thread
+```
+
+Окремий цикл звіт → дія:
+
+```powershell
+python mas_langgraph.py --query "Підготуй звіт Matter vs Zigbee для апгрейду дому" --thread report-1
+python mas_langgraph.py --query "Реалізуй рекомендацію #1 з останнього звіту" --thread report-1 --continue-thread
+```
+
+### 3. Persistence (SqliteSaver + HITL)
+
+```powershell
+python persistence_demo.py start --thread persist-1
+python persistence_demo.py state --thread persist-1
+python persistence_demo.py resume-approve --thread persist-1
+```
+
+### 4. HITL
+
+```powershell
+python hitl.py unlock --decision approve --thread hitl-a
+python hitl.py unlock --decision reject --thread hitl-b
+python hitl.py deposit --decision approve --thread hitl-d
+python hitl.py save --decision approve --thread hitl-e
+```
+
+### 5. MCP
+
+```powershell
+python langchain_mcp_agent.py
+```
+
+### 6. Observability
+
+```powershell
+python observability.py
+python mas_langgraph.py --query "Рахунок за 2026-08"
+```
+
+### 7. CrewAI (опційно)
+
+```powershell
+pip install crewai
+python mas_crewai.py
+```
+
+## MCP inventory
+
+| Тип      | Ім'я                                                                                     | Опис                        |
+| -------- | ---------------------------------------------------------------------------------------- | --------------------------- |
+| tool     | `get_device_status`, `get_energy_bill`, `list_security_alerts`, `search_service_tickets` | Home ops                    |
+| tool     | `set_device_state`                                                                       | Ризикова зміна стану → HITL |
+| tool     | `search_web`, `fetch_url`, `read_document`, `check_facts`, `save_report`                 | Research                    |
+| resource | `faq://home`, `policy://security`, `research://info`                                     | Контекст                    |
+| prompt   | `home_support_reply`                                                                     | Шаблон відповіді            |
+
+## Guardrails
+
+| Шар                | ASI / LLM | Приклад                        |
+| ------------------ | --------- | ------------------------------ |
+| `input_guardrail`  | ASI01     | prompt injection               |
+| `tool_guardrail`   | ASI02/03  | allowlist per agent            |
+| `RateLimiter`      | ASI10     | >12 викликів / 60с             |
+| `output_guardrail` | LLM02     | redaction PII                  |
+| HITL `interrupt`   | ASI08     | deposit / device / save_report |
+
+Повна матриця: [docs/OWASP_MATRIX.md](docs/OWASP_MATRIX.md).
