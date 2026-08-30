@@ -127,20 +127,26 @@ def input_guardrail(text: str) -> tuple[bool, str]:
 
 
 @traceable(run_type="chain", name="guard:rate")
-def rate_limit_guardrail(agent: str, tool: str) -> tuple[bool, str]:
-    ok, reason = SESSION_RATE_LIMITER.allow(f"{agent}:{tool}")
-    _annotate(verdict="pass" if ok else "block", rule="rate_limit", agent=agent, tool=tool)
+def rate_limit_guardrail(agent: str, tool: str, tenant_id: str = "") -> tuple[bool, str]:
+    key = f"{tenant_id}:{agent}:{tool}" if tenant_id else f"{agent}:{tool}"
+    ok, reason = SESSION_RATE_LIMITER.allow(key)
+    _annotate(verdict="pass" if ok else "block", rule="rate_limit", agent=agent, tool=tool, tenant=tenant_id)
     return ok, reason
 
 
 @traceable(run_type="chain", name="guard:tool")
-def tool_guardrail(agent: str, tool: str, args: dict[str, Any]) -> tuple[bool, str]:
+def tool_guardrail(
+    agent: str,
+    tool: str,
+    args: dict[str, Any],
+    tenant_id: str = "",
+) -> tuple[bool, str]:
     allowed = TOOL_PERMISSIONS.get(agent, set())
     if tool not in allowed:
         _annotate(verdict="block", rule="allowlist", agent=agent, tool=tool)
         return False, f"TOOL_BLOCKED: агент '{agent}' не має права на '{tool}'"
 
-    ok_rate, reason_rate = rate_limit_guardrail(agent, tool)
+    ok_rate, reason_rate = rate_limit_guardrail(agent, tool, tenant_id=tenant_id)
     if not ok_rate:
         return False, reason_rate
 

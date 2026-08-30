@@ -1,0 +1,36 @@
+# Шаблон онбордингу Smart Home OS tenant.
+# Скопіюйте: copy _template.yaml demo_client.yaml
+
+tenant_id: demo_client
+display_name: "Клієнт — приклад"
+locale: uk
+currency: UAH
+energy_tariff: day_night
+default_bill_period: "2026-08"
+
+# Пристрої, якими дозволено керувати (порожній список = demo allow-all)
+devices:
+  - boiler
+  - lock_front
+  - alarm_main
+  - hvac_living
+
+# Доступні маршрути supervisor
+allowed_agents:
+  - billing
+  - tech
+  - researcher
+  - general
+
+hitl:
+  operator_role: owner
+  allow_unlock: true
+  allow_open_deposit: true
+  allow_save_report: true
+  max_deposit_uah: 250000
+
+rag_notes:
+  - "Тариф day/night, кредит на тепловий насос"
+  - "Matter/Thread міграція поетапно"
+
+onboarding_complete: true

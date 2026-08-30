@@ -18,7 +18,9 @@ from knowledge import search_knowledge
 NBU_URL = "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json"
 FRANKFURTER_URL = "https://api.frankfurter.dev/v1/latest"
 HTTP_TIMEOUT = 15.0
-LEDGER_PATH = Path(__file__).with_name("deposits_ledger.json")
+from config import DATA
+
+LEDGER_PATH = DATA / "deposits_ledger.json"
 RISKY_TOOLS = frozenset({"open_deposit"})
 
 FRANKFURTER_CURRENCIES = frozenset(

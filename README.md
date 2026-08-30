@@ -3,7 +3,17 @@
 Єдиний мультиагентний асистент розумного будинку: billing (Plan-and-Execute + RAG), tech (IoT + HITL), research (веб + звіти → backlog покращень).
 
 Репо: https://github.com/igor-bro/hw3_mas_production  
-Документація: [ARCHITECTURE.md](ARCHITECTURE.md) · [COMPARISON.md](COMPARISON.md) · [OWASP](docs/OWASP_MATRIX.md) · [Git](docs/COMMIT.md)
+Документація: [ARCHITECTURE.md](ARCHITECTURE.md) · [MVP](docs/MVP.md) · [Edge / mini PC](edge/README.md) · [Mini PC setup](docs/MINI_PC_SETUP.md) · [Commit/push](docs/COMMIT.md) · [OWASP](docs/OWASP_MATRIX.md)
+
+## Edge (mini PC) — швидкий старт
+
+```bash
+cd edge && cp .env.example .env   # MISTRAL_API_KEY + Telegram
+./first-run.sh                    # Docker Compose → :8080
+```
+
+Перший tenant: `kushneruk_home`. Повна інструкція з чистого диска: [docs/MINI_PC_SETUP.md](docs/MINI_PC_SETUP.md).  
+Commit/push: [docs/COMMIT.md](docs/COMMIT.md).
 
 ## Архітектура
 
@@ -16,14 +26,31 @@ research:  search_web → analyst → writer → HITL save_report
            → improvement_backlog + індекс у Chroma (billing/home KB)
 follow-up: «Реалізуй рекомендацію #N зі звіту» → supervisor → billing | tech
 
-Memory: SqliteSaver (mas_state.db, локально) · Лог: trajectory.json (генерується при запуску)
+Memory: SqliteSaver · thread `{tenant_id}:{user_id}` · tenants/*.yaml
 ```
+
+## Multi-tenant
+
+```powershell
+python onboard_tenant.py validate demo_home
+python mas_langgraph.py --tenant demo_home --user resident-1 --query "Рахунок за 2026-08"
+python mas_langgraph.py --tenant renter_limited --user guest-1 --query "Unlock lock_front"
+```
+
+| Tenant | Доступ |
+|--------|--------|
+| `kushneruk_home` | перший edge-install (mini PC) |
+| `demo_home` | billing + tech + research, HITL unlock/deposit/report |
+| `renter_limited` | tech/general only, unlock/deposit/report **blocked** |
+
+Шаблон: `tenants/_template.yaml` → `tenants/your_client.yaml`
 
 ## Структура проєкту
 
 | Файл                                  | Призначення                                        |
 | ------------------------------------- | -------------------------------------------------- |
 | `mas_langgraph.py`                    | Основний MAS (LangGraph)                           |
+| `config.py`                           | `SMART_HOME_DATA` — шляхи db/chroma/ledgers        |
 | `improvement_backlog.py`              | Structured recommendations + RAG index + follow-up |
 | `mcp_server.py`                       | FastMCP: home + research tools, resources, prompts |
 | `research_kb.py`                      | Веб-пошук, fetch, curated KB, save_report          |
@@ -32,7 +59,9 @@ Memory: SqliteSaver (mas_state.db, локально) · Лог: trajectory.json 
 | `guardrails.py` / `hitl.py`           | Input/tool/output/rate + HITL interrupt            |
 | `evals.py` / `red_team.py`            | Перевірки маршрутизації та безпеки                 |
 | `run_full_demo.py`                    | Автопрогін evals + MAS + HITL                      |
-| `mas_crewai.py`                       | Альтернатива CrewAI (порівняння)                   |
+| `tenant_onboarding.py` / `tenants/*.yaml` | Профіль клієнта, політики HITL, ізоляція |
+| `onboard_tenant.py` | CLI validate/list/show tenant |
+| `edge/` | Docker, HTTP gateway, Telegram HITL, OEM install |
 
 ## Встановлення
 

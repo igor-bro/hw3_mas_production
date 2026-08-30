@@ -1,0 +1,33 @@
+tenant_id: kushneruk_home
+display_name: "Kushneruk Smart Home"
+locale: uk
+currency: UAH
+energy_tariff: day_night
+default_bill_period: "2026-08"
+
+devices:
+  - boiler
+  - lock_front
+  - alarm_main
+  - hvac_living
+  - light_hallway
+
+allowed_agents:
+  - billing
+  - tech
+  - researcher
+  - general
+
+hitl:
+  operator_role: owner
+  allow_unlock: true
+  allow_open_deposit: true
+  allow_save_report: true
+  max_deposit_uah: 150000
+
+rag_notes:
+  - "Перший edge-install на mini PC"
+  - "HITL через Telegram"
+  - "HEMS day/night тариф"
+
+onboarding_complete: true

@@ -12,7 +12,9 @@ import chromadb
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-CHROMA_DIR = Path(__file__).with_name("chroma_db_home")
+from config import DATA
+
+CHROMA_DIR = DATA / "chroma_db_home"
 COLLECTION_NAME = "smart_home_knowledge_v1"
 SEARCH_K = 3
 

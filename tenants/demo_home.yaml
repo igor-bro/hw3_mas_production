@@ -1,0 +1,33 @@
+tenant_id: demo_home
+display_name: "Demo Smart Home — Kushneruk"
+locale: uk
+currency: UAH
+energy_tariff: day_night
+default_bill_period: "2026-08"
+
+devices:
+  - boiler
+  - lock_front
+  - alarm_main
+  - hvac_living
+  - light_hallway
+
+allowed_agents:
+  - billing
+  - tech
+  - researcher
+  - general
+
+hitl:
+  operator_role: owner
+  allow_unlock: true
+  allow_open_deposit: true
+  allow_save_report: true
+  max_deposit_uah: 120000
+
+rag_notes:
+  - "ФГВФО 600k, депозит на апгрейд Matter"
+  - "HEMS + day/night тариф"
+  - "HITL на unlock та save_report"
+
+onboarding_complete: true

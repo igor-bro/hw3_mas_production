@@ -3,12 +3,16 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .env
+edge/.env
+data/
 *.db
 chroma_db/
 chroma_db_home/
 deposits_ledger.json
+device_actions.json
 device_ledger.json
 mas_state.db
+telegram_sessions.json
 agent_state.db
 hitl_state.db
 outputs/
@@ -18,6 +22,8 @@ eval_results.json
 red_team_results.json
 reports/
 improvement_backlog.json
+tenants/*/reports/
+tenants/*/improvement_backlog.json
 .langsmith_cache/
 .DS_Store
 *.egg-info/

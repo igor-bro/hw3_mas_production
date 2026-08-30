@@ -143,7 +143,9 @@ HOUSE: dict[str, Any] = {
 }
 
 _HOUSE_TEMPLATE: dict[str, Any] = deepcopy(HOUSE)
-LEDGER_PATH = Path(__file__).with_name("device_actions.json")
+from config import DATA
+
+LEDGER_PATH = DATA / "device_actions.json"
 ALLOWED_SENSOR_TYPES = frozenset({"temperature", "humidity", "motion"})
 ALLOWED_PERIODS = frozenset({"today", "week", "month"})
 ALLOWED_ACTIONS = frozenset({"on", "off", "set", "lock", "unlock"})

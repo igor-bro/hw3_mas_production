@@ -15,8 +15,10 @@ from urllib.parse import urlparse
 
 import httpx
 
-REPORTS_DIR = Path(__file__).resolve().parent / "reports"
-REPORTS_DIR.mkdir(exist_ok=True)
+from config import DATA
+
+REPORTS_DIR = DATA / "reports"
+REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Обмеження безпеки для fetch_url
 _BLOCKED_HOSTS = frozenset({"localhost", "127.0.0.1", "0.0.0.0", "::1"})
@@ -389,7 +391,11 @@ def check_facts_payload(statement: str, use_web: bool = True) -> dict[str, Any]:
     }
 
 
-def save_report_payload(title: str, content: str) -> dict[str, Any]:
+def save_report_payload(
+    title: str,
+    content: str,
+    reports_dir: Path | None = None,
+) -> dict[str, Any]:
     """Зберігає аналітичний звіт. Ризикова операція → HITL у MAS."""
     if not title or not title.strip():
         return {"error": "Заголовок звіту обов'язковий."}
@@ -401,12 +407,14 @@ def save_report_payload(title: str, content: str) -> dict[str, Any]:
             )
         }
 
+    out_dir = reports_dir or REPORTS_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
     safe_name = re.sub(r"[^\w\-]+", "_", title.strip(), flags=re.UNICODE)[:80]
     if not safe_name:
         safe_name = "report"
     stamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d_%H%M%S")
     filename = f"{safe_name}_{stamp}.md"
-    path = REPORTS_DIR / filename
+    path = out_dir / filename
 
     body = (
         f"# {title.strip()}\n\n"

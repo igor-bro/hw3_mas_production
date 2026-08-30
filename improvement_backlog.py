@@ -8,7 +8,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-BACKLOG_PATH = Path(__file__).with_name("improvement_backlog.json")
+from config import DATA
+
+BACKLOG_PATH = DATA / "improvement_backlog.json"
+
+
+def backlog_path_for_tenant(tenant_id: str | None) -> Path:
+    if tenant_id:
+        from tenant_onboarding import tenant_backlog_path
+
+        return tenant_backlog_path(tenant_id)
+    return BACKLOG_PATH
 
 ImprovementArea = Literal["billing", "tech", "energy", "protocol", "security"]
 ImprovementPriority = Literal["high", "medium", "low"]
@@ -211,10 +221,13 @@ def index_report_to_rag(
     title: str,
     content: str,
     items: list[ImprovementItem],
+    tenant_id: str = "",
 ) -> dict[str, list[str]]:
     """Індексує звіт у billing та home Chroma (за area пунктів)."""
     from knowledge import index_dynamic_doc as index_billing
     from knowledge_home import index_dynamic_doc as index_home
+
+    prefix = f"{tenant_id}-" if tenant_id else ""
 
     areas = {it.area for it in items}
     summary_lines = [f"- [{it.id}] ({it.area}) {it.action}" for it in items]
@@ -228,7 +241,7 @@ def index_report_to_rag(
     home_topics = areas & {"tech", "protocol", "security"}
 
     if billing_topics:
-        doc_id = f"report-{report_id}-billing"
+        doc_id = f"{prefix}report-{report_id}-billing"
         index_billing(
             doc_id,
             enriched,
@@ -239,7 +252,7 @@ def index_report_to_rag(
         indexed["billing"].append(doc_id)
 
     if home_topics or not billing_topics:
-        doc_id = f"report-{report_id}-home"
+        doc_id = f"{prefix}report-{report_id}-home"
         index_home(
             doc_id,
             enriched,

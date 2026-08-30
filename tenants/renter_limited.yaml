@@ -1,0 +1,26 @@
+tenant_id: renter_limited
+display_name: "Орендар — обмежений доступ"
+locale: uk
+currency: UAH
+energy_tariff: day_night
+default_bill_period: "2026-08"
+
+devices:
+  - hvac_living
+  - light_hallway
+
+allowed_agents:
+  - tech
+  - general
+
+hitl:
+  operator_role: renter
+  allow_unlock: false
+  allow_open_deposit: false
+  allow_save_report: false
+  max_deposit_uah: 0
+
+rag_notes:
+  - "Без unlock/disarm; лише діагностика та світло/HVAC"
+
+onboarding_complete: true

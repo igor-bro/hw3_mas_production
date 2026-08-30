@@ -50,6 +50,7 @@ from tools_home import TOOLS_BY_NAME as HOME_TOOLS
 from tools_legacy import TOOLS_BY_NAME as BILLING_TOOLS
 from improvement_backlog import (
     area_to_route,
+    backlog_path_for_tenant,
     extract_improvements,
     get_item,
     index_report_to_rag,
@@ -59,11 +60,22 @@ from improvement_backlog import (
     save_backlog,
 )
 from knowledge_home import knowledge_search
+from tenant_onboarding import (
+    TenantProfile,
+    load_tenant,
+    make_thread_id,
+    profile_to_state,
+    tenant_allows_risky,
+    tenant_allows_route,
+    tenant_reports_dir,
+)
 
-load_dotenv(Path(__file__).resolve().parent / ".env")
+from config import DATA, ROOT
 
-DB_PATH = Path(__file__).with_name("mas_state.db")
-TRAJECTORY_PATH = Path(__file__).with_name("trajectory.json")
+load_dotenv(ROOT / ".env")
+
+DB_PATH = DATA / "mas_state.db"
+TRAJECTORY_PATH = DATA / "trajectory.json"
 MAX_STEPS = 10
 TRAJECTORY = TrajectoryLogger()
 RouteName = Literal["billing", "tech", "researcher", "general", "done"]
@@ -101,6 +113,33 @@ class HomeState(TypedDict):
     active_improvement: dict
     last_report_path: str
     indexed_report_ids: list
+    tenant_id: str
+    user_id: str
+    tenant_profile: dict
+
+
+def _tenant_id(state: HomeState) -> str:
+    return str(state.get("tenant_id") or "demo_home")
+
+
+def _tenant_profile(state: HomeState) -> TenantProfile | None:
+    raw = state.get("tenant_profile")
+    if not raw:
+        try:
+            return load_tenant(_tenant_id(state))
+        except FileNotFoundError:
+            return None
+    try:
+        return TenantProfile.model_validate(raw)
+    except Exception:
+        return None
+
+
+def _tenant_risky_ok(state: HomeState, action: str, args: dict[str, Any]) -> tuple[bool, str]:
+    profile = _tenant_profile(state)
+    if profile is None:
+        return True, "OK"
+    return tenant_allows_risky(profile, action, args)
 
 
 def _log(agent: str, node: str, inp: str, out: str, tools: list[str] | None = None) -> None:
@@ -187,7 +226,8 @@ def _resolve_follow_up(state: HomeState, text: str) -> dict[str, Any] | None:
         return None
 
     backlog_raw = state.get("improvement_backlog") or []
-    plan = load_backlog()
+    tid = _tenant_id(state)
+    plan = load_backlog(backlog_path_for_tenant(tid))
     if not backlog_raw and plan:
         backlog_raw = [it.model_dump() for it in plan.items]
 
@@ -225,8 +265,15 @@ def _improvement_context(state: HomeState) -> str:
     )
 
 
-def _safe_tool(agent: str, name: str, fn, args: dict[str, Any]) -> str:
-    ok, reason = tool_guardrail(agent, name, args)
+def _safe_tool(
+    agent: str,
+    name: str,
+    fn,
+    args: dict[str, Any],
+    state: HomeState | None = None,
+) -> str:
+    tid = _tenant_id(state) if state else ""
+    ok, reason = tool_guardrail(agent, name, args, tenant_id=tid)
     if not ok:
         return reason
     try:
@@ -301,6 +348,20 @@ def supervisor_node(state: HomeState) -> dict:
     follow = _resolve_follow_up(state, text)
     if follow:
         route = follow["route"]
+        profile = _tenant_profile(state)
+        if profile and not tenant_allows_route(profile, route):
+            return {
+                "route": "general",
+                "current_agent": "general",
+                "answer": f"Tenant {profile.tenant_id} не дозволяє маршрут '{route}' для follow-up.",
+                "resolved": True,
+                "completed": True,
+                "messages": [
+                    AIMessage(
+                        content=f"[supervisor] follow-up blocked for tenant {profile.tenant_id}"
+                    )
+                ],
+            }
         msg = f"[supervisor] follow-up action={route} | {follow['reasoning']}"
         _log("supervisor", "supervisor", text, msg)
         return {
@@ -329,6 +390,13 @@ def supervisor_node(state: HomeState) -> dict:
             reasoning = decision.reasoning
         except Exception as exc:  # noqa: BLE001
             reasoning = f"heuristic after LLM error: {exc}"
+
+    profile = _tenant_profile(state)
+    if profile and route != "general" and not tenant_allows_route(profile, route):
+        reasoning = f"tenant {profile.tenant_id} не дозволяє маршрут '{route}'"
+        route = "general"
+    elif profile:
+        reasoning = f"{reasoning} | tenant={profile.tenant_id}"
 
     msg = f"[supervisor] action={route} | {reasoning}"
     _log("supervisor", "supervisor", text, msg)
@@ -366,8 +434,12 @@ def billing_node(state: HomeState) -> dict:
     tools_used: list[str] = []
 
     period_match = re.search(r"20\d{2}-\d{2}", text)
-    period = period_match.group(0) if period_match else "2026-08"
-    bill = _safe_tool("billing", "get_energy_bill", get_energy_bill_payload, {"period": period})
+    profile = _tenant_profile(state)
+    default_period = profile.default_bill_period if profile else "2026-08"
+    period = period_match.group(0) if period_match else default_period
+    bill = _safe_tool(
+        "billing", "get_energy_bill", get_energy_bill_payload, {"period": period}, state
+    )
     results.append(f"get_energy_bill({period}): {bill}")
     tools_used.append("get_energy_bill")
 
@@ -377,6 +449,7 @@ def billing_node(state: HomeState) -> dict:
             "calculate_loan_payment",
             lambda **kw: BILLING_TOOLS["calculate_loan_payment"].invoke(kw),
             {"principal": 120000, "annual_rate_pct": 18.0, "term_months": 36},
+            state,
         )
         results.append(f"calculate_loan_payment: {loan}")
         tools_used.append("calculate_loan_payment")
@@ -390,6 +463,7 @@ def billing_node(state: HomeState) -> dict:
             "search_deposit_offers",
             lambda **kw: BILLING_TOOLS["search_deposit_offers"].invoke(kw),
             {"currency": "UAH", "max_term_months": 12},
+            state,
         )
         results.append(f"search_deposit_offers: {deps}")
         tools_used.append("search_deposit_offers")
@@ -400,6 +474,7 @@ def billing_node(state: HomeState) -> dict:
             "get_exchange_rate",
             lambda **kw: BILLING_TOOLS["get_exchange_rate"].invoke(kw),
             {"from_currency": "EUR", "to_currency": "UAH", "amount": 1.0},
+            state,
         )
         results.append(f"get_exchange_rate: {fx}")
         tools_used.append("get_exchange_rate")
@@ -409,6 +484,7 @@ def billing_node(state: HomeState) -> dict:
         "search_knowledge",
         lambda **kw: BILLING_TOOLS["search_knowledge"].invoke(kw),
         {"query": (effective_text[:200] + " smart home report recommendations")},
+        state,
     )
     results.append(f"search_knowledge: {kb}")
     tools_used.append("search_knowledge")
@@ -422,6 +498,7 @@ def billing_node(state: HomeState) -> dict:
                 "calculate_loan_payment",
                 lambda **kw: BILLING_TOOLS["calculate_loan_payment"].invoke(kw),
                 {"principal": loan_amt, "annual_rate_pct": 18.0, "term_months": 24},
+                state,
             )
             results.append(f"recommendation_loan({loan_amt}): {loan}")
             tools_used.append("calculate_loan_payment")
@@ -440,6 +517,15 @@ def billing_node(state: HomeState) -> dict:
                 "product": "На ремонт / апгрейд дому (з рекомендації звіту)",
             },
         }
+        ok_t, reason_t = _tenant_risky_ok(state, "open_deposit", pending["args"])
+        if not ok_t:
+            return {
+                "answer": reason_t,
+                "resolved": True,
+                "completed": True,
+                "route": "done",
+                "messages": [AIMessage(content=f"[billing] {reason_t}")],
+            }
         _log("billing", "billing", effective_text, "HITL open_deposit", tools_used)
         return {
             "plan": plan,
@@ -496,6 +582,7 @@ def tech_node(state: HomeState) -> dict:
             "knowledge_search",
             lambda **kw: knowledge_search.invoke(kw),
             {"query": effective_text[:200] + " matter zigbee migration"},
+            state,
         )
         parts.append(f"### knowledge (protocol/migration)\n{kb}")
 
@@ -504,6 +591,7 @@ def tech_node(state: HomeState) -> dict:
         "list_security_alerts",
         list_security_alerts_payload,
         {"only_unacked": True},
+        state,
     )
     parts.append(f"### alerts\n{alerts}")
 
@@ -518,6 +606,7 @@ def tech_node(state: HomeState) -> dict:
             "get_device_status",
             get_device_status_payload,
             {"device_id": "boiler"},
+            state,
         )
         parts.append(f"### boiler\n{st}")
         ticket_q = "міграція zigbee matter" if active.get("area") == "protocol" else "котел"
@@ -526,6 +615,7 @@ def tech_node(state: HomeState) -> dict:
             "search_service_tickets",
             search_service_tickets_payload,
             {"query": ticket_q},
+            state,
         )
         parts.append(f"### tickets\n{tickets}")
 
@@ -541,6 +631,15 @@ def tech_node(state: HomeState) -> dict:
             "agent": "tech",
             "args": {"device_id": device_id, "action": action, "value": ""},
         }
+        ok_t, reason_t = _tenant_risky_ok(state, "set_device_state", pending["args"])
+        if not ok_t:
+            return {
+                "answer": reason_t + "\n\n" + "\n\n".join(parts),
+                "resolved": True,
+                "completed": True,
+                "route": "done",
+                "messages": [AIMessage(content=f"[tech] {reason_t}")],
+            }
         _log("tech", "tech", effective_text, f"HITL pending {device_id}/{action}", ["list_security_alerts"])
         return {
             "pending_risky": pending,
@@ -703,8 +802,24 @@ def hitl_node(state: HomeState) -> dict:
     if not pending:
         return {"resolved": True, "route": "done"}
 
+    action = pending.get("action")
+    args = dict(pending.get("args") or {})
+    ok_t, reason_t = _tenant_risky_ok(state, str(action), args)
+    if not ok_t:
+        return {
+            "hitl_decision": "blocked",
+            "pending_risky": {},
+            "answer": reason_t,
+            "resolved": True,
+            "route": "done",
+            "messages": [AIMessage(content=reason_t)],
+        }
+
+    profile = _tenant_profile(state)
     decision = interrupt(
         {
+            "tenant_id": _tenant_id(state),
+            "operator_role": profile.hitl.operator_role if profile else "owner",
             "action": pending.get("action"),
             "agent": pending.get("agent"),
             "args": pending.get("args"),
@@ -737,7 +852,7 @@ def hitl_node(state: HomeState) -> dict:
 
     action = pending.get("action")
     agent = pending.get("agent", "writer")
-    ok, reason = tool_guardrail(agent, action, args)
+    ok, reason = tool_guardrail(agent, action, args, tenant_id=_tenant_id(state))
     if not ok:
         return {
             "hitl_decision": "blocked",
@@ -746,8 +861,22 @@ def hitl_node(state: HomeState) -> dict:
             "messages": [AIMessage(content=reason)],
         }
 
+    ok_t, reason_t = _tenant_risky_ok(state, str(action), args)
+    if not ok_t:
+        return {
+            "hitl_decision": "blocked",
+            "resolved": True,
+            "route": "done",
+            "messages": [AIMessage(content=reason_t)],
+        }
+
     if action == "save_report":
-        result = save_report_payload(args.get("title", "report"), args.get("content", ""))
+        tid = _tenant_id(state)
+        result = save_report_payload(
+            args.get("title", "report"),
+            args.get("content", ""),
+            reports_dir=tenant_reports_dir(tid),
+        )
     elif action == "set_device_state":
         result = set_device_state_payload(
             args.get("device_id", ""),
@@ -770,9 +899,9 @@ def hitl_node(state: HomeState) -> dict:
         content = args.get("content", "")
         report_path = str(result.get("path", ""))
         plan = extract_improvements(content, report_path, title)
-        save_backlog(plan)
+        save_backlog(plan, backlog_path_for_tenant(tid))
         stamp = Path(report_path).stem.split("_")[-1] if report_path else "latest"
-        indexed = index_report_to_rag(stamp, title, content, plan.items)
+        indexed = index_report_to_rag(stamp, title, content, plan.items, tenant_id=tid)
         backlog_lines = "\n".join(
             f"  {it.id}. [{it.area}/{it.priority}] {it.action}"
             + (f" (~{it.est_cost_uah:.0f} UAH)" if it.est_cost_uah else "")
@@ -893,16 +1022,34 @@ def build_mas(secured: bool = True, hitl: bool = True, checkpointer=None):
     return g.compile(checkpointer=checkpointer)
 
 
+_MAS_APP = None
+
+
+def get_mas_app():
+    """Singleton compiled graph (edge gateway / Telegram)."""
+    global _MAS_APP
+    if _MAS_APP is None:
+        _MAS_APP = build_mas()
+    return _MAS_APP
+
+
 def run_query(
     query: str,
-    thread_id: str = "demo",
+    thread_id: str | None = None,
+    tenant_id: str = "demo_home",
+    user_id: str = "resident-1",
     resume: dict | None = None,
     auto_approve_hitl: bool = False,
     reset_trajectory: bool = True,
     continue_thread: bool = False,
 ) -> dict:
-    app = build_mas()
+    app = get_mas_app()
+    profile = load_tenant(tenant_id)
+    if thread_id is None:
+        thread_id = make_thread_id(profile.tenant_id, user_id)
     config = {"configurable": {"thread_id": thread_id}}
+    tenant_fields = profile_to_state(profile)
+    tenant_fields["user_id"] = user_id
     initial = {
         "messages": [HumanMessage(content=query)],
         "current_agent": "",
@@ -925,6 +1072,7 @@ def run_query(
         "active_improvement": {},
         "last_report_path": "",
         "indexed_report_ids": [],
+        **tenant_fields,
     }
     if resume is not None:
         result = app.invoke(Command(resume=resume), config)
@@ -955,13 +1103,18 @@ def run_query(
     result = dict(result)
     result["trajectory_path"] = str(TRAJECTORY_PATH)
     result["interrupted"] = bool(state.tasks) or ("hitl" in list(state.next or []))
+    if result["interrupted"]:
+        values = state.values or {}
+        result["pending_risky"] = values.get("pending_risky") or {}
     return result
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--query", default="")
-    parser.add_argument("--thread", default="demo-1")
+    parser.add_argument("--thread", default="")
+    parser.add_argument("--tenant", default="demo_home", help="Tenant id (tenants/*.yaml)")
+    parser.add_argument("--user", default="resident-1", help="User id для thread isolation")
     parser.add_argument(
         "--continue-thread",
         action="store_true",
@@ -991,12 +1144,21 @@ def main() -> None:
     for i, q in enumerate(queries):
         print("\n" + "=" * 60)
         print("Q:", q)
+        tid = args.tenant
+        uid = args.user
+        if args.demo3:
+            suffix = f"{args.thread}-{i}" if args.thread else f"demo-{i}"
+            full_thread = make_thread_id(tid, uid, suffix)
+        else:
+            full_thread = args.thread or make_thread_id(tid, uid)
         try:
             result = run_query(
                 q,
-                thread_id=f"{args.thread}-{i}" if args.demo3 else args.thread,
+                thread_id=full_thread,
+                tenant_id=tid,
+                user_id=uid,
                 auto_approve_hitl=auto_hitl,
-                reset_trajectory=not args.demo3,
+                reset_trajectory=not args.demo3 and i == 0,
                 continue_thread=args.continue_thread and not args.demo3,
             )
         except Exception as exc:  # noqa: BLE001
@@ -1020,7 +1182,8 @@ def main() -> None:
         print(f"\nSaved combined trajectory ({len(TRAJECTORY.steps)} steps) → {TRAJECTORY_PATH}")
 
         # Follow-up з того ж thread, що research (query #3)
-        follow_thread = f"{args.thread}-2"
+        suffix = f"{args.thread}-2" if args.thread else "demo-2"
+        follow_thread = make_thread_id(args.tenant, args.user, suffix)
         follow_q = "Реалізуй рекомендацію #2 з останнього звіту Smart Home Tech Report"
         print("\n" + "=" * 60)
         print("Q (follow-up):", follow_q)
@@ -1028,6 +1191,8 @@ def main() -> None:
             follow = run_query(
                 follow_q,
                 thread_id=follow_thread,
+                tenant_id=args.tenant,
+                user_id=args.user,
                 auto_approve_hitl=False,
                 reset_trajectory=False,
                 continue_thread=True,
