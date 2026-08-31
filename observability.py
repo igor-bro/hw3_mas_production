@@ -43,7 +43,11 @@ def traced_route(query: str) -> str:
 
 
 if __name__ == "__main__":
-    print("Tracing config:", setup_tracing())
+    info = setup_tracing()
+    print("Tracing config:", info)
+    if info["LANGSMITH_TRACING"] and info["has_api_key"]:
+        print("LangSmith UI: https://smith.langchain.com/")
+        print("Project:", info["LANGSMITH_PROJECT"])
     for q in (
         "Рахунок за 2026-08",
         "Чому котел SE-23?",

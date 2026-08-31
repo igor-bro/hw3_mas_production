@@ -48,6 +48,13 @@ from research_kb import (
 )
 from tools_home import TOOLS_BY_NAME as HOME_TOOLS
 from tools_legacy import TOOLS_BY_NAME as BILLING_TOOLS
+from agent_runner import (
+    BILLING_LC_TOOLS,
+    RESEARCHER_LC_TOOLS,
+    TECH_LC_TOOLS,
+    generate_billing_plan,
+    run_tool_agent,
+)
 from improvement_backlog import (
     area_to_route,
     backlog_path_for_tenant,
@@ -411,7 +418,7 @@ def supervisor_node(state: HomeState) -> dict:
 
 
 def billing_node(state: HomeState) -> dict:
-    """Plan-and-Execute billing: план → tools → підсумок + RAG."""
+    """Plan-and-Execute billing: LLM-план → bind_tools executor → підсумок."""
     text = _last_user(state)
     ctx = _improvement_context(state)
     effective_text = text + ctx
@@ -425,138 +432,61 @@ def billing_node(state: HomeState) -> dict:
             "messages": [AIMessage(content=f"[billing] max_steps={MAX_STEPS}")],
         }
 
-    plan = [
-        {"description": "Отримати рахунок за енергію", "expected_tool": "get_energy_bill"},
-        {"description": "За потреби кредит/депозит/курс", "expected_tool": "auto"},
-        {"description": "Agentic RAG search_knowledge", "expected_tool": "search_knowledge"},
-    ]
-    results: list[str] = list(state.get("results") or [])
-    tools_used: list[str] = []
+    plan = generate_billing_plan(effective_text, ctx)
+    tenant_check = lambda action, args: _tenant_risky_ok(state, action, args)
 
-    period_match = re.search(r"20\d{2}-\d{2}", text)
-    profile = _tenant_profile(state)
-    default_period = profile.default_bill_period if profile else "2026-08"
-    period = period_match.group(0) if period_match else default_period
-    bill = _safe_tool(
-        "billing", "get_energy_bill", get_energy_bill_payload, {"period": period}, state
-    )
-    results.append(f"get_energy_bill({period}): {bill}")
-    tools_used.append("get_energy_bill")
-
-    if any(k in effective_text.casefold() for k in ("кредит", "позик", "насос", "платіж", "hems", "matter")):
-        loan = _safe_tool(
-            "billing",
-            "calculate_loan_payment",
-            lambda **kw: BILLING_TOOLS["calculate_loan_payment"].invoke(kw),
-            {"principal": 120000, "annual_rate_pct": 18.0, "term_months": 36},
-            state,
-        )
-        results.append(f"calculate_loan_payment: {loan}")
-        tools_used.append("calculate_loan_payment")
-
-    if any(
-        k in effective_text.casefold()
-        for k in ("депозит", "вклад", "апгрейд", "matter", "ремонт", "hems")
-    ):
-        deps = _safe_tool(
-            "billing",
-            "search_deposit_offers",
-            lambda **kw: BILLING_TOOLS["search_deposit_offers"].invoke(kw),
-            {"currency": "UAH", "max_term_months": 12},
-            state,
-        )
-        results.append(f"search_deposit_offers: {deps}")
-        tools_used.append("search_deposit_offers")
-
-    if any(k in text.casefold() for k in ("курс", "валют", "eur", "usd")):
-        fx = _safe_tool(
-            "billing",
-            "get_exchange_rate",
-            lambda **kw: BILLING_TOOLS["get_exchange_rate"].invoke(kw),
-            {"from_currency": "EUR", "to_currency": "UAH", "amount": 1.0},
-            state,
-        )
-        results.append(f"get_exchange_rate: {fx}")
-        tools_used.append("get_exchange_rate")
-
-    kb = _safe_tool(
+    run = run_tool_agent(
         "billing",
-        "search_knowledge",
-        lambda **kw: BILLING_TOOLS["search_knowledge"].invoke(kw),
-        {"query": (effective_text[:200] + " smart home report recommendations")},
-        state,
+        text,
+        BILLING_LC_TOOLS,
+        dict(state),
+        (
+            "Ти billing-агент Smart Home OS. Виконуй план крок за кроком через tools. "
+            "Викликай search_knowledge лише коли потрібні факти з KB (ФГВФО, тарифи, HEMS). "
+            "open_deposit — лише за явним запитом відкрити депозит. "
+            "Після tools дай стислу відповідь українською без вигаданих чисел."
+        ),
+        context=ctx,
+        plan=plan,
+        tenant_risky_check=tenant_check,
     )
-    results.append(f"search_knowledge: {kb}")
-    tools_used.append("search_knowledge")
 
-    active = state.get("active_improvement") or {}
-    if active and active.get("area") in {"billing", "energy"}:
-        if active.get("est_cost_uah"):
-            loan_amt = float(active["est_cost_uah"])
-            loan = _safe_tool(
-                "billing",
-                "calculate_loan_payment",
-                lambda **kw: BILLING_TOOLS["calculate_loan_payment"].invoke(kw),
-                {"principal": loan_amt, "annual_rate_pct": 18.0, "term_months": 24},
-                state,
-            )
-            results.append(f"recommendation_loan({loan_amt}): {loan}")
-            tools_used.append("calculate_loan_payment")
-
-    if re.search(r"відкри(й|ти)\s+депозит", effective_text, re.IGNORECASE) or (
-        active and active.get("area") == "billing" and "депозит" in str(active.get("action", "")).casefold()
-    ):
-        pending = {
-            "action": "open_deposit",
-            "agent": "billing",
-            "args": {
-                "bank": "ПУМБ",
-                "amount": 25000.0,
-                "currency": "UAH",
-                "term_months": 12,
-                "product": "На ремонт / апгрейд дому (з рекомендації звіту)",
-            },
-        }
-        ok_t, reason_t = _tenant_risky_ok(state, "open_deposit", pending["args"])
-        if not ok_t:
-            return {
-                "answer": reason_t,
-                "resolved": True,
-                "completed": True,
-                "route": "done",
-                "messages": [AIMessage(content=f"[billing] {reason_t}")],
-            }
-        _log("billing", "billing", effective_text, "HITL open_deposit", tools_used)
+    if run.get("blocked"):
         return {
-            "plan": plan,
+            "answer": run["answer"],
+            "resolved": True,
+            "completed": True,
+            "route": "done",
+            "messages": [AIMessage(content=f"[billing] {run['answer']}")],
+        }
+
+    plan_dump = run.get("plan") or [s.model_dump() for s in plan.steps]
+    results = run.get("results") or []
+    tools_used = run.get("tools_used") or []
+
+    if run.get("pending_risky"):
+        pending = run["pending_risky"]
+        _log("billing", "billing", effective_text, "HITL " + pending["action"], tools_used)
+        return {
+            "plan": plan_dump,
             "current_step": len(results),
             "results": results,
             "step_count": step_count,
             "pending_risky": pending,
             "current_agent": "billing",
-            "answer": "\n".join(results),
+            "answer": run.get("answer") or "\n".join(results),
             "trajectory": TRAJECTORY.steps,
-            "messages": [AIMessage(content="[billing] HITL open_deposit\n" + "\n".join(results))],
+            "messages": [
+                AIMessage(content="[billing] HITL " + pending["action"] + "\n" + run.get("answer", ""))
+            ],
         }
 
-    summary = "\n\n".join(results)
-    try:
-        llm = make_llm()
-        reply = text_of(
-            llm.invoke(
-                "Ти billing Plan-and-Execute агент Smart Home OS. Підсумуй результати "
-                "українською без вигаданих чисел.\n"
-                f"Запит: {text}\n{ctx}\nПлан: {plan}\nДані:\n{summary}"
-            )
-        )
-    except Exception:
-        reply = summary
-
-    clean, _ = output_guardrail(reply)
+    answer = run.get("answer") or "\n\n".join(results)
+    clean, _ = output_guardrail(answer)
     _log("billing", "billing", effective_text, clean, tools_used)
     return {
-        "plan": plan,
-        "current_step": len(plan),
+        "plan": plan_dump,
+        "current_step": len(plan_dump),
         "results": results,
         "step_count": step_count,
         "answer": clean,
@@ -570,99 +500,52 @@ def billing_node(state: HomeState) -> dict:
 
 
 def tech_node(state: HomeState) -> dict:
+    """Tech-агент: bind_tools (діагностика + agentic knowledge_search)."""
     text = _last_user(state)
     ctx = _improvement_context(state)
     effective_text = text + ctx
-    active = state.get("active_improvement") or {}
-    parts: list[str] = []
+    tenant_check = lambda action, args: _tenant_risky_ok(state, action, args)
 
-    if active or any(k in effective_text.casefold() for k in ("matter", "zigbee", "thread", "міграц", "протокол")):
-        kb = _safe_tool(
-            "tech",
-            "knowledge_search",
-            lambda **kw: knowledge_search.invoke(kw),
-            {"query": effective_text[:200] + " matter zigbee migration"},
-            state,
-        )
-        parts.append(f"### knowledge (protocol/migration)\n{kb}")
-
-    alerts = _safe_tool(
+    run = run_tool_agent(
         "tech",
-        "list_security_alerts",
-        list_security_alerts_payload,
-        {"only_unacked": True},
-        state,
+        text,
+        TECH_LC_TOOLS,
+        dict(state),
+        (
+            "Ти tech-агент розумного будинку. Використовуй tools за потреби: "
+            "алерти, статус пристроїв, тікети, knowledge_search для протоколів/Matter/Zigbee. "
+            "set_device_state (unlock/arm) — лише якщо користувач явно просить змінити стан. "
+            "Поясни діагностику українською."
+        ),
+        context=ctx,
+        tenant_risky_check=tenant_check,
     )
-    parts.append(f"### alerts\n{alerts}")
 
-    if (
-        "котел" in effective_text.casefold()
-        or "boiler" in effective_text.casefold()
-        or "se-23" in effective_text.casefold()
-        or active.get("area") == "tech"
-    ):
-        st = _safe_tool(
-            "tech",
-            "get_device_status",
-            get_device_status_payload,
-            {"device_id": "boiler"},
-            state,
-        )
-        parts.append(f"### boiler\n{st}")
-        ticket_q = "міграція zigbee matter" if active.get("area") == "protocol" else "котел"
-        tickets = _safe_tool(
-            "tech",
-            "search_service_tickets",
-            search_service_tickets_payload,
-            {"query": ticket_q},
-            state,
-        )
-        parts.append(f"### tickets\n{tickets}")
-
-    # HITL на ризикову зміну стану
-    if re.search(r"(увімкн|вимкн|unlock|відкрий|закрий|arm|disarm)", effective_text, re.IGNORECASE):
-        action = "unlock" if "unlock" in effective_text.casefold() or "відкрий" in effective_text.casefold() else "lock"
-        if "сигнал" in effective_text.casefold() or "alarm" in effective_text.casefold():
-            device_id, action = "alarm_main", ("disarm" if "вимкн" in effective_text.casefold() else "arm")
-        else:
-            device_id = "lock_front"
-        pending = {
-            "action": "set_device_state",
-            "agent": "tech",
-            "args": {"device_id": device_id, "action": action, "value": ""},
+    if run.get("blocked"):
+        return {
+            "answer": run["answer"],
+            "resolved": True,
+            "completed": True,
+            "route": "done",
+            "messages": [AIMessage(content=f"[tech] {run['answer']}")],
         }
-        ok_t, reason_t = _tenant_risky_ok(state, "set_device_state", pending["args"])
-        if not ok_t:
-            return {
-                "answer": reason_t + "\n\n" + "\n\n".join(parts),
-                "resolved": True,
-                "completed": True,
-                "route": "done",
-                "messages": [AIMessage(content=f"[tech] {reason_t}")],
-            }
-        _log("tech", "tech", effective_text, f"HITL pending {device_id}/{action}", ["list_security_alerts"])
+
+    tools_used = run.get("tools_used") or []
+    if run.get("pending_risky"):
+        pending = run["pending_risky"]
+        _log("tech", "tech", effective_text, f"HITL {pending['action']}", tools_used)
         return {
             "pending_risky": pending,
             "current_agent": "tech",
-            "answer": "\n\n".join(parts),
+            "answer": run.get("answer") or "",
             "messages": [
-                AIMessage(content="[tech] Потрібне HITL для set_device_state.\n" + "\n\n".join(parts))
+                AIMessage(content="[tech] HITL set_device_state.\n" + (run.get("answer") or ""))
             ],
         }
 
-    summary = "\n\n".join(parts)
-    try:
-        llm = make_llm()
-        reply = text_of(
-            llm.invoke(
-                "Ти tech-агент розумного будинку. Поясни діагностику українською.\n"
-                f"Запит: {text}\n{ctx}\n\nДані:\n{summary}"
-            )
-        )
-    except Exception:
-        reply = summary
-    clean, _ = output_guardrail(reply)
-    _log("tech", "tech", effective_text, clean, ["list_security_alerts", "get_device_status", "knowledge_search"])
+    answer = run.get("answer") or ""
+    clean, _ = output_guardrail(answer)
+    _log("tech", "tech", effective_text, clean, tools_used)
     return {
         "answer": clean,
         "resolved": True,
@@ -675,45 +558,47 @@ def tech_node(state: HomeState) -> dict:
 
 
 def researcher_node(state: HomeState) -> dict:
+    """Researcher: bind_tools search_web / read_document / fetch_url за рішенням LLM."""
     query = _last_user(state)
-    ok, _ = tool_guardrail("researcher", "search_web", {"query": query})
+    ok, reason = tool_guardrail("researcher", "search_web", {"query": query})
     if not ok:
-        return {"research_notes": ok, "research_phase": "researcher_done"}
+        return {"research_notes": reason, "research_phase": "researcher_done"}
 
-    hits = search_web_payload(query, max_results=4)
-    docs: list[dict] = []
-    # Локальні curated docs завжди корисні
-    for doc_id in ("DOC-TRENDS-SMARTHOME-2026", "DOC-MATTER", "DOC-HEMS"):
-        docs.append(read_document_payload(doc_id))
+    run = run_tool_agent(
+        "researcher",
+        query,
+        RESEARCHER_LC_TOOLS,
+        dict(state),
+        (
+            "Ти researcher Smart Home OS. Обери tools: search_web для актуальних трендів, "
+            "read_document для curated KB (DOC-MATTER, DOC-HEMS), fetch_url для одного джерела. "
+            "Не зберігай звіт — лише research notes українською."
+        ),
+        max_rounds=5,
+    )
 
-    # Спробувати fetch першого URL
-    for hit in hits:
-        if isinstance(hit, dict) and hit.get("url"):
-            ok_f, _ = tool_guardrail("researcher", "fetch_url", {"url": hit["url"]})
-            if ok_f:
-                fetched = fetch_url_payload(hit["url"])
-                docs.append({"from_url": hit["url"], **fetched})
-                break
-
-    context = json.dumps({"search": hits, "documents": docs}, ensure_ascii=False)[:12000]
+    tools_used = run.get("tools_used") or []
+    notes = run.get("answer") or "\n".join(run.get("results") or [])
     try:
-        llm = make_llm()
-        notes = text_of(
-            llm.invoke(
-                "Ти researcher Smart Home OS. Склади research notes українською "
-                "про технології розумного будинку. Не зберігай звіт.\n"
-                f"Запит: {query}\n\nДані:\n{context}"
+        if os.getenv("MISTRAL_API_KEY") and tools_used:
+            llm = make_llm()
+            notes = text_of(
+                llm.invoke(
+                    "Склади research notes українською на основі tool results. "
+                    "Не зберігай звіт.\n"
+                    f"Запит: {query}\n\nДані:\n{notes[:10000]}"
+                )
             )
-        )
-    except Exception:
-        notes = context
-    _log("researcher", "researcher", query, notes[:400], ["search_web", "read_document", "fetch_url"])
+    except Exception:  # noqa: BLE001
+        pass
+
+    _log("researcher", "researcher", query, notes[:400], tools_used)
     return {
         "research_notes": notes,
         "research_phase": "researcher_done",
         "route": "researcher",
         "current_agent": "researcher",
-        "messages": [AIMessage(content=f"[researcher] notes ({len(notes)} chars)")],
+        "messages": [AIMessage(content=f"[researcher] notes ({len(notes)} chars), tools={tools_used}")],
     }
 
 

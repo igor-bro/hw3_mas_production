@@ -141,6 +141,7 @@ Docker: `edge/Dockerfile` + `edge/docker-compose.yml`. OEM: `edge/oem-provision.
 | Файл | Роль |
 |------|------|
 | `mas_langgraph.py` | основний MAS |
+| `agent_runner.py` | bind_tools ReAct, LLM Plan-and-Execute billing |
 | `config.py` | `ROOT` / `DATA` (`SMART_HOME_DATA`) |
 | `improvement_backlog.py` | recommendations + RAG index + follow-up parser |
 | `mcp_server.py` | FastMCP |

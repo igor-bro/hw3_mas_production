@@ -1,0 +1,186 @@
+{
+  "total_steps": 13,
+  "total_time_ms": 142067,
+  "meta": {
+    "demo": "billing+tech+researcher",
+    "queries": [
+      "Рахунок за 2026-08 і кредит на тепловий насос 120000 під 18% на 36 міс.",
+      "Чому котел SE-23 і які є сервісні тікети?",
+      "Підготуй короткий огляд Matter vs Zigbee для апгрейду дому (звіт)"
+    ]
+  },
+  "trajectory": [
+    {
+      "step": 1,
+      "agent_name": "supervisor",
+      "node": "supervisor",
+      "input": "Рахунок за 2026-08 і кредит на тепловий насос 120000 під 18% на 36 міс.",
+      "output": "[supervisor] action=billing | Запит містить слова 'рахунок' і 'кредит', які відносяться до фінансових питань, що відповідає категорії billing. | tenant=demo_home",
+      "tool_calls": [],
+      "timestamp": "2026-08-31T09:43:45.852712+00:00",
+      "elapsed_ms": 10831,
+      "duration_ms": 10831,
+      "duration_sec": 10.831
+    },
+    {
+      "step": 2,
+      "agent_name": "billing",
+      "node": "billing",
+      "input": "Рахунок за 2026-08 і кредит на тепловий насос 120000 під 18% на 36 міс.",
+      "output": "**Рахунок за серпень 2026 року:**\n- Спожито: 312.4 кВт·год (тариф day/night).\n- До сплати: **1890.5 грн** (статус: неоплачений, до 10.09.2026).\n\n**Кредит на тепловий насос:**\n- Щомісячний платіж: **4338.29 грн**.\n- Загальна сума до сплати: **156178.35 грн** (переплата: **36178.35 грн**).\n\n**Примітка:**\nТарифи на електроенергію у 2026 році враховують диференційовану оплату (день/ніч). Для оцінки ефективності теплового насосу порівняйте економію на рахунку за електроенергію з витратами на кредит.",
+      "tool_calls": [
+        "get_energy_bill",
+        "calculate_loan_payment",
+        "search_knowledge"
+      ],
+      "timestamp": "2026-08-31T09:43:59.888635+00:00",
+      "elapsed_ms": 24867,
+      "duration_ms": 14035,
+      "duration_sec": 14.035
+    },
+    {
+      "step": 3,
+      "agent_name": "supervisor",
+      "node": "supervisor",
+      "input": "Чому котел SE-23 і які є сервісні тікети?",
+      "output": "[supervisor] action=tech | Запит містить технічні терміни 'котел' та 'сервісні тікети', які відносяться до категорії 'tech'. | tenant=demo_home",
+      "tool_calls": [],
+      "timestamp": "2026-08-31T09:44:01.492438+00:00",
+      "elapsed_ms": 26471,
+      "duration_ms": 1603,
+      "duration_sec": 1.603
+    },
+    {
+      "step": 4,
+      "agent_name": "tech",
+      "node": "tech",
+      "input": "Чому котел SE-23 і які є сервісні тікети?",
+      "output": "### Діагностика котла (boiler) з помилкою **SE-23**:\n\n1. **Поточний стан**:\n   - Пристрій: **Котел SE-23** (розташований у технічній кімнаті).\n   - Статус: **Увімкнено** (`on: true`).\n   - Цільова температура: **55°C**.\n   - Прошивка: **1.2.0**.\n   - **Помилка**: `SE-23` — це стандартний код для **перегріву котла** або **несправності датчика температури**.\n\n---\n\n### Можливі причини помилки **SE-23**:\n- **Засмічення теплообмінника** (накип, бруд).\n- **Несправність датчика температури** (потрібна ",
+      "tool_calls": [
+        "get_device_status",
+        "search_service_tickets"
+      ],
+      "timestamp": "2026-08-31T09:44:09.487992+00:00",
+      "elapsed_ms": 34467,
+      "duration_ms": 7995,
+      "duration_sec": 7.995
+    },
+    {
+      "step": 5,
+      "agent_name": "supervisor",
+      "node": "supervisor",
+      "input": "Підготуй короткий огляд Matter vs Zigbee для апгрейду дому (звіт)",
+      "output": "[supervisor] action=researcher | Запит містить ключові слова 'звіт' та 'Matter', які вказують на необхідність підготовки звіту або аналізу трендів, що відповідає категорії 'researcher'. | tenant=demo_home",
+      "tool_calls": [],
+      "timestamp": "2026-08-31T09:44:11.228387+00:00",
+      "elapsed_ms": 36207,
+      "duration_ms": 1740,
+      "duration_sec": 1.74
+    },
+    {
+      "step": 6,
+      "agent_name": "researcher",
+      "node": "researcher",
+      "input": "Підготуй короткий огляд Matter vs Zigbee для апгрейду дому (звіт)",
+      "output": "### **Research Notes: Matter vs Zigbee для апгрейду розумного дому (2025–2026)**\n\n---\n\n#### **1. Контекст та тренди 2025–2026**\n- **Matter** стає **де-факто стандартом** для нових інсталяцій у smart home. Бренди (Apple, Google, Amazon, Philips, IKEA та ін.) випускають продукти **лише з підтримкою Matter** або додають її паралельно з іншими протоколами. Zigbee ще живий, але втрачає позиції на корис",
+      "tool_calls": [
+        "search_web",
+        "read_document",
+        "read_document"
+      ],
+      "timestamp": "2026-08-31T09:44:51.034092+00:00",
+      "elapsed_ms": 76013,
+      "duration_ms": 39805,
+      "duration_sec": 39.805
+    },
+    {
+      "step": 7,
+      "agent_name": "supervisor",
+      "node": "supervisor",
+      "input": "phase",
+      "output": "→ analyst",
+      "tool_calls": [],
+      "timestamp": "2026-08-31T09:44:51.040323+00:00",
+      "elapsed_ms": 76019,
+      "duration_ms": 6,
+      "duration_sec": 0.006
+    },
+    {
+      "step": 8,
+      "agent_name": "analyst",
+      "node": "analyst",
+      "input": "notes",
+      "output": "### **Висновки та тренди для Smart Home (2025–2026) – українською**\n\n#### **🔥 Головні тренди 2025–2026**\n1. **Matter стає стандартом де-факто** для нових інсталяцій у smart home.\n   - Бренди (Apple, Google, Amazon, Philips, IKEA) випускають пристрої **лише з підтримкою Matter** або додають її паралельно з іншими протоколами.\n   - **Переваги**: уніфікація, простота інтеграції, підтримка локального ",
+      "tool_calls": [
+        "check_facts"
+      ],
+      "timestamp": "2026-08-31T09:45:05.944840+00:00",
+      "elapsed_ms": 90923,
+      "duration_ms": 14904,
+      "duration_sec": 14.904
+    },
+    {
+      "step": 9,
+      "agent_name": "supervisor",
+      "node": "supervisor",
+      "input": "phase",
+      "output": "→ writer",
+      "tool_calls": [],
+      "timestamp": "2026-08-31T09:45:05.949860+00:00",
+      "elapsed_ms": 90928,
+      "duration_ms": 5,
+      "duration_sec": 0.005
+    },
+    {
+      "step": 10,
+      "agent_name": "writer",
+      "node": "writer",
+      "input": "draft",
+      "output": "# **Аналітичний звіт: Технології розумного будинку у 2025–2026 роках**\n**Автор:** [Ваше ім’я]\n**Дата:** [Дата]\n**Обсяг:** 650 слів\n\n---\n\n## **Вступ**\nРинок технологій розумного будинку (Smart Home) у 2025–2026 роках переживає революційні зміни, пов’язані з уніфікацією протоколів, розвитком енергоменеджменту та посиленням вимог до безпеки. **Matter** стає де-факто стандартом для нових інсталяцій, в",
+      "tool_calls": [],
+      "timestamp": "2026-08-31T09:45:30.464214+00:00",
+      "elapsed_ms": 115443,
+      "duration_ms": 24514,
+      "duration_sec": 24.514
+    },
+    {
+      "step": 11,
+      "agent_name": "hitl",
+      "node": "hitl",
+      "input": "save_report",
+      "output": "backlog=5 indexed={'billing': ['demo_home-report-094531-billing'], 'home': ['demo_home-report-094531-home']}",
+      "tool_calls": [],
+      "timestamp": "2026-08-31T09:45:37.731658+00:00",
+      "elapsed_ms": 122710,
+      "duration_ms": 7267,
+      "duration_sec": 7.267
+    },
+    {
+      "step": 12,
+      "agent_name": "supervisor",
+      "node": "supervisor",
+      "input": "Реалізуй рекомендацію #2 з останнього звіту Smart Home Tech Report",
+      "output": "[supervisor] follow-up action=tech | follow-up recommendation #2 → tech",
+      "tool_calls": [],
+      "timestamp": "2026-08-31T09:45:37.949074+00:00",
+      "elapsed_ms": 122928,
+      "duration_ms": 217,
+      "duration_sec": 0.217
+    },
+    {
+      "step": 13,
+      "agent_name": "tech",
+      "node": "tech",
+      "input": "Реалізуй рекомендацію #2 з останнього звіту Smart Home Tech Report\n\n[Контекст зі звіту #2] area=protocol, priority=high, орієнтовно 7000 UAH\nДія: Мігрувати існуючу Zigbee-інфраструктуру на Matter, починаючи з критичних пристроїв (наприклад, датчиків безпеки та освітлення).\nЗвіт: D:\\HW Neoversity\\Agent AI\\hw3_mas_production\\tenants\\demo_home\\reports\\Smart_Home_Tech_Report_20260831_094531.md",
+      "output": "Ось **рекомендації щодо міграції Zigbee-інфраструктури на Matter**, засновані на аналізі та найкращих практиках для 2026 року:\n\n---\n\n### **1. План міграції**\n#### **Крок 1: Оцінка поточних пристроїв**\n- **Критичні пристрої для міграції (високий пріоритет):**\n  - **Датчики безпеки** (руху, відкриття дверей/вікон, диму, газу).\n  - **Пристрої освітлення** (лампочки, вимикачі, сенсори освітлення).\n  - **Термостати та клімат-контроль** (для інтеграції з HEMS).\n- **Другорядні пристрої:**\n  - Розетки, ",
+      "tool_calls": [
+        "knowledge_search",
+        "search_service_tickets"
+      ],
+      "timestamp": "2026-08-31T09:45:55.759429+00:00",
+      "elapsed_ms": 140738,
+      "duration_ms": 17810,
+      "duration_sec": 17.81
+    }
+  ]
+}

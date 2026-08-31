@@ -25,6 +25,7 @@ def main() -> None:
     codes = []
     codes.append(run([PY, "evals.py"], timeout=120))
     codes.append(run([PY, "red_team.py"], timeout=60))
+    codes.append(run([PY, "-m", "pytest", "tests/test_mcp_async.py", "-q"], timeout=120))
     codes.append(run([PY, "guardrails.py"], timeout=30))
     codes.append(run([PY, "langchain_mcp_agent.py"], timeout=120))
     codes.append(run([PY, "observability.py"], timeout=60))

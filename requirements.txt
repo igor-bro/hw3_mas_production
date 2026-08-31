@@ -15,5 +15,6 @@ langchain-mcp-adapters>=0.1
 # edge gateway (mini PC / Docker) — також edge/requirements-edge.txt
 fastapi>=0.115
 uvicorn[standard]>=0.32
-# crewai (опційно):
+pytest>=8.0
+pytest-asyncio>=0.24
 # crewai>=0.80

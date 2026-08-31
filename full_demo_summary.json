@@ -1,0 +1,19 @@
+{
+  "all_ok": true,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "trajectory_exists": true,
+  "eval_exists": true,
+  "red_team_exists": true
+}

@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+docs/images/
 .env
 edge/.env
 data/
@@ -16,12 +17,9 @@ telegram_sessions.json
 agent_state.db
 hitl_state.db
 outputs/
-full_demo_summary.json
-trajectory.json
-eval_results.json
-red_team_results.json
-reports/
+# runtime (не комітити)
 improvement_backlog.json
+reports/
 tenants/*/reports/
 tenants/*/improvement_backlog.json
 .langsmith_cache/
