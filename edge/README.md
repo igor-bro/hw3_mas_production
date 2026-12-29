@@ -1,28 +1,28 @@
 # Smart Home OS — Edge (mini PC)
 
-Локальний запуск MAS на mini PC: **1 дім = 1 Docker Compose**, Telegram для чату та HITL, той самий образ масштабується на OEM-поставку клієнтам.
+Run the MAS on a mini PC: **one home = one Docker Compose**, Telegram for chat and HITL, same image for OEM delivery.
 
-Чистий диск → [docs/MINI_PC_SETUP.md](../docs/MINI_PC_SETUP.md).
+Clean disk → [docs/MINI_PC_SETUP.md](../docs/MINI_PC_SETUP.md).
 
-## Швидкий старт (перший користувач — ви)
+## Quick start (first user — you)
 
-### Варіант A: Linux mini PC (рекомендовано)
+### Option A: Linux mini PC (recommended)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/igor-bro/hw3_mas_production/main/edge/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/igor-bro/smart-home-multi-agent-system/main/edge/install.sh | bash
 ```
 
-Або вручну:
+Or manually:
 
 ```bash
-git clone https://github.com/igor-bro/hw3_mas_production.git /opt/smart-home-os
+git clone https://github.com/igor-bro/smart-home-multi-agent-system.git /opt/smart-home-os
 cd /opt/smart-home-os/edge
 cp .env.example .env
-# Відредагуйте: MISTRAL_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_CHAT_ID
+# Edit: MISTRAL_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_CHAT_ID
 ./first-run.sh
 ```
 
-Перевірка:
+Verify:
 
 ```bash
 curl http://127.0.0.1:8080/health
@@ -32,42 +32,42 @@ curl -X POST http://127.0.0.1:8080/chat \
   -d '{"query":"Чому котел SE-23?"}'
 ```
 
-### Варіант B: Windows (розробка перед flash на mini PC)
+### Option B: Windows / local (before flashing a mini PC)
 
-```powershell
-cd hw3_mas_production
+```bash
+cd smart-home-multi-agent-system
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt -r edge/requirements-edge.txt
-copy edge\.env.example edge\.env
-# MISTRAL_API_KEY у .env або edge\.env
-$env:SMART_HOME_DATA = ".\data"
-$env:TENANT_ID = "kushneruk_home"
+cp edge/.env.example edge/.env
+# Set MISTRAL_API_KEY in .env or edge/.env
+export SMART_HOME_DATA=./data
+export TENANT_ID=kushneruk_home
 python -m uvicorn edge.gateway:app --host 127.0.0.1 --port 8080
 ```
 
-Tenant для першого дому: `tenants/kushneruk_home.yaml` (`TENANT_ID=kushneruk_home`).
+First-home tenant: `tenants/kushneruk_home.yaml` (`TENANT_ID=kushneruk_home`).
 
-## Telegram (чат + HITL)
+## Telegram (chat + HITL)
 
-1. Створіть бота через [@BotFather](https://t.me/BotFather) → `TELEGRAM_BOT_TOKEN`
-2. Дізнайтесь свій chat id ([@userinfobot](https://t.me/userinfobot)) → `TELEGRAM_OWNER_CHAT_ID`
-3. Додайте в `edge/.env`, перезапустіть: `docker compose restart`
+1. Create a bot via [@BotFather](https://t.me/BotFather) → `TELEGRAM_BOT_TOKEN`
+2. Get your chat id ([@userinfobot](https://t.me/userinfobot)) → `TELEGRAM_OWNER_CHAT_ID`
+3. Put them in `edge/.env`, restart: `docker compose restart`
 
-Ризикові дії (unlock, deposit, save_report) → кнопки **Approve / Reject** у Telegram.
+Risky actions (unlock, deposit, save_report) → **Approve / Reject** buttons in Telegram.
 
-## OEM: продаж mini PC з готовою ОС
+## OEM: mini PC with a ready image
 
-Один клієнт = один tenant + один volume даних.
+One client = one tenant + one data volume.
 
 ### Factory workflow
 
 ```text
 1. Golden image Ubuntu + Docker + smart-home-os-edge:latest (docker pull/build)
-2. oem-provision.sh --tenant client_xyz --name "Клієнт XYZ" --serial SHOS-00042
-3. edge/.env: MISTRAL_API_KEY (ваш proxy) + TELEGRAM_* клієнта
+2. oem-provision.sh --tenant client_xyz --name "Client XYZ" --serial SHOS-00042
+3. edge/.env: MISTRAL_API_KEY (your proxy) + client TELEGRAM_*
 4. docker compose up -d
-5. Запакувати disk image → відвантажити mini PC
+5. Package disk image → ship mini PC
 ```
 
 ```bash
@@ -80,16 +80,16 @@ sudo ./oem-provision.sh \
 docker compose up -d --build
 ```
 
-Метадані пристрою: `/etc/smart-home-os/device.json` (tenant_id, serial).
+Device metadata: `/etc/smart-home-os/device.json` (tenant_id, serial).
 
-### Автозапуск після reboot
+### Autostart after reboot
 
 ```bash
 sudo cp edge/systemd/smart-home-os.service /etc/systemd/system/
 sudo systemctl enable --now smart-home-os
 ```
 
-## Архітектура edge
+## Edge architecture
 
 ```text
 ┌──────────── mini PC (LAN) ────────────┐
@@ -99,25 +99,25 @@ sudo systemctl enable --now smart-home-os
 │  mas_langgraph + SqliteSaver (/data)  │
 │  tenants/{id}.yaml                    │
 └───────────────────────────────────────┘
-          │ HTTPS (лише LLM)
+          │ HTTPS (LLM only)
           ▼
      Mistral API (cloud)
 ```
 
-Принцип: **керування пристроями та HITL — лише на edge**, хмара — LLM (див. [docs/MVP.md](../docs/MVP.md)).
+Principle: **device control and HITL stay on the edge**; the cloud is for the LLM only (see [docs/MVP.md](../docs/MVP.md)).
 
 ## API
 
-| Method | Path      | Опис                                      |
-| ------ | --------- | ----------------------------------------- |
-| GET    | `/health` | liveness                                  |
-| GET    | `/status` | tenant, devices, telegram                 |
-| POST   | `/chat`   | `{"query":"...", "user_id":"owner-1"}`    |
-| POST   | `/hitl`   | `{"approved": true, "user_id":"owner-1"}` |
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | liveness |
+| GET | `/status` | tenant, devices, telegram |
+| POST | `/chat` | `{"query":"...", "user_id":"owner-1"}` |
+| POST | `/hitl` | `{"approved": true, "user_id":"owner-1"}` |
 
-Дані персистять у Docker volume `smart-home-data` → `/data` (DB, Chroma, ledgers, trajectory).
+Data persists in Docker volume `smart-home-data` → `/data` (DB, Chroma, ledgers, trajectory).
 
-## Оновлення
+## Updates
 
 ```bash
 cd /opt/smart-home-os
@@ -125,8 +125,8 @@ git pull
 cd edge && docker compose up -d --build
 ```
 
-## Наступні кроки (MVP Phase 3)
+## Next steps (MVP Phase 3+)
 
 - Home Assistant MCP (`HA_URL`, `HA_TOKEN`)
 - Web onboarding wizard → `tenants/{id}.yaml`
-- Cloud LLM gateway (без device API)
+- Cloud LLM gateway (no device API)

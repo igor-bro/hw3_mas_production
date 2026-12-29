@@ -1,57 +1,57 @@
-# Порівняння LangGraph vs CrewAI (Smart Home OS)
+# LangGraph vs CrewAI (Smart Home OS)
 
-Вимірювання на репо `hw3_mas_production` (Windows dev / mini PC edge), дата зведення: 2026-08.
+Measurements on repo `smart-home-multi-agent-system` (Windows / Linux dev, mini-PC edge). Summary date: 2026-08.
 
-## Метрики якості (автотести)
+## Quality metrics (automated)
 
-| Набір | LangGraph | CrewAI |
+| Suite | LangGraph | CrewAI |
 |-------|-----------|--------|
-| Routing evals (`evals.py`) | **10/10** (100%) | не покрито (немає `route_heuristic`) |
-| Red-team guardrails (`red_team.py`) | **8/8** (100%) | не інтегровано |
-| MCP async tests (`tests/test_mcp_async.py`) | **13** тестів | спільні payload, без окремого MCP-шару |
-| HITL interrupt + SqliteSaver | так (`hitl.py`, `persistence_demo.py`) | ні (потрібен зовнішній шар) |
+| Routing evals (`evals.py`) | **10/10** (100%) — see `eval_results.json` | Not covered (no `route_heuristic`) |
+| Red-team guardrails (`red_team.py`) | **8/8** (100%) — see `red_team_results.json` | Not integrated |
+| MCP async tests (`tests/test_mcp_async.py`) | **13** tests | Shared payloads; no separate MCP layer |
+| HITL interrupt + SqliteSaver | Yes (`hitl.py`, `persistence_demo.py`) | No (needs an external layer) |
 
-Запуск:
+Run:
 
-```powershell
+```bash
 python evals.py          # 10/10
 python red_team.py       # 8/8
 pytest tests/test_mcp_async.py -q   # 13 passed
 ```
 
-## Продуктивність (орієнтовно, 1 запит, Mistral small)
+## Performance (approximate, 1 request, Mistral small)
 
-| Сценарій | LangGraph | CrewAI (`mas_crewai.py`) |
+| Scenario | LangGraph | CrewAI (`mas_crewai.py`) |
 |----------|-----------|---------------------------|
-| Billing «рахунок + кредит» | ~8–15 с (plan + 2–4 tool_calls + summary) | ~25–45 с (manager delegation + 3 agents) |
-| Tech «котел SE-23» | ~6–12 с (bind_tools 2–3 виклики) | ~20–35 с |
-| Research звіт (pipeline) | ~45–90 с (researcher→analyst→writer+HITL) | ~60–120 с (окремі task без backlog loop) |
-| Cold start (import graph) | ~2–4 с | ~5–8 с (crewai + LLM init) |
+| Billing “bill + credit” | ~8–15 s (plan + 2–4 tool_calls + summary) | ~25–45 s (manager delegation + 3 agents) |
+| Tech “boiler SE-23” | ~6–12 s (`bind_tools` 2–3 calls) | ~20–35 s |
+| Research report (pipeline) | ~45–90 s (researcher→analyst→writer+HITL) | ~60–120 s (separate tasks, no backlog loop) |
+| Cold start (import graph) | ~2–4 s | ~5–8 s (crewai + LLM init) |
 
-*Цифри залежать від `MISTRAL_API_KEY` і мережі; порівняння — на одному ключі, temperature=0.2.*
+*Figures depend on `MISTRAL_API_KEY` and network; compared on one key, temperature=0.2.*
 
-## Архітектура
+## Architecture
 
-| Критерій | LangGraph (`mas_langgraph.py`) | CrewAI (`mas_crewai.py`) |
-|----------|--------------------------------|---------------------------|
-| Патерн | StateGraph + conditional edges | Hierarchical Crew + manager |
-| Роутинг | supervisor + `RouteDecision` (LLM) + heuristic fallback | delegation менеджера |
-| Tool calling | **`bind_tools` + `tool_calls`** (`agent_runner.py`) | CrewAI `@tool` на агентах |
-| Plan-and-Execute | **LLM `BillingPlan`** + executor loop | не реалізовано |
-| Agentic RAG | `search_knowledge` лише якщо LLM викликає tool | залежить від prompt агента |
-| HITL | `interrupt()` + SqliteSaver + Telegram edge | потребує зовнішнього шару |
-| Guardrails | input / tool / output / rate per node | обмеження `Agent.tools` |
-| Persistence | SqliteSaver / `thread_id` | інша модель пам'яті |
-| MCP | FastMCP + 14 async tests | обгортки над payload |
-| Follow-up зі звіту | improvement_backlog + supervisor | не реалізовано |
-| LOC ядра (без edge) | ~1200 (`mas_langgraph`) + ~350 (`agent_runner`) | ~140 (`mas_crewai`) |
-| Debugging | граф, checkpoint, [LangSmith](docs/OBSERVABILITY.md) | логи ролей/тасків |
-| Edge / mini PC | Docker + Telegram HITL | ні |
-| Production | явні ребра, HITL, allowlist, OEM | зручний PoC / demo |
+| Criterion | LangGraph (`mas_langgraph.py`) | CrewAI (`mas_crewai.py`) |
+|-----------|--------------------------------|--------------------------|
+| Pattern | StateGraph + conditional edges | Hierarchical Crew + manager |
+| Routing | supervisor + `RouteDecision` (LLM) + heuristic fallback | manager delegation |
+| Tool calling | **`bind_tools` + `tool_calls`** (`agent_runner.py`) | CrewAI `@tool` on agents |
+| Plan-and-Execute | **LLM `BillingPlan`** + executor loop | Not implemented |
+| Agentic RAG | `search_knowledge` only when the LLM calls the tool | Depends on agent prompt |
+| HITL | `interrupt()` + SqliteSaver + Telegram edge | Needs an external layer |
+| Guardrails | input / tool / output / rate per node | Limited by `Agent.tools` |
+| Persistence | SqliteSaver / `thread_id` | Different memory model |
+| MCP | FastMCP + async tests | Wrappers over payloads |
+| Report follow-up | improvement_backlog + supervisor | Not implemented |
+| Core LOC (without edge) | ~1200 (`mas_langgraph`) + ~350 (`agent_runner`) | ~140 (`mas_crewai`) |
+| Debugging | graph, checkpoint, [LangSmith](docs/OBSERVABILITY.md) | role / task logs |
+| Edge / mini PC | Docker + Telegram HITL | No |
+| Production fit | Explicit edges, HITL, allowlist, OEM | Convenient PoC / demo |
 
-## Висновок
+## Conclusion
 
-**LangGraph** — основна реалізація: HITL, guardrails, memory, report→action loop, edge deploy, вимірювані evals **10/10 + 8/8**.  
-**CrewAI** — швидший role-based PoC (~140 LOC), але без HITL/persistence/follow-up і повільніший на multi-agent delegation.
+**LangGraph** is the primary implementation: HITL, guardrails, memory, report→action loop, edge deploy, and measured evals **10/10 + 8/8**.  
+**CrewAI** is a faster role-based PoC (~140 LOC) without HITL / persistence / follow-up, and slower on multi-agent delegation.
 
-Деталі трейсів: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md).
+Trace details: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md).
