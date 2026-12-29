@@ -2,7 +2,7 @@
 # One-liner install на Ubuntu mini PC (Docker + Smart Home OS edge)
 set -euo pipefail
 
-REPO_URL="${SMART_HOME_REPO:-https://github.com/igor-bro/hw3_mas_production.git}"
+REPO_URL="${SMART_HOME_REPO:-https://github.com/igor-bro/smart-home-multi-agent-system.git}"
 INSTALL_DIR="${SMART_HOME_INSTALL_DIR:-/opt/smart-home-os}"
 
 echo "== Smart Home OS edge install → $INSTALL_DIR"

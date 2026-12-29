@@ -1,17 +1,17 @@
-# Smart Home OS — архітектура
+# Smart Home OS — architecture
 
-Production MAS-асистент розумного будинку: billing, tech, research та follow-up зі звітів.
+Production multi-agent smart-home assistant: billing, tech, research, and report follow-up.
 
-## 1. Джерела компонентів
+## 1. Component building blocks
 
-| Джерело | Що переносимо | Роль у Smart Home OS |
-|---------|---------------|----------------------|
-| hw1 | finance tools, trajectory | billing tools + логування |
-| hw2 | Plan-and-Execute, SqliteSaver, RAG, HITL | billing agent + memory |
-| Task_001 | IoT, energy, home RAG | tech agent |
-| Task_002 | research pipeline, guardrails, CrewAI | researcher sub-pipeline |
+| Building block | Role in Smart Home OS |
+|----------------|----------------------|
+| Finance tools + trajectory logging | Billing tools and run logging |
+| Plan-and-Execute, SqliteSaver, RAG, HITL | Billing agent + memory |
+| IoT, energy, home RAG | Tech agent |
+| Research pipeline, guardrails, optional CrewAI | Researcher sub-pipeline |
 
-Supervisor + один MCP-сервер + спільні guardrails / HITL / tracing.
+Supervisor + one MCP server + shared guardrails / HITL / tracing.
 
 ### Billing (Plan-and-Execute)
 
@@ -20,21 +20,21 @@ planner → executor ─┬→ human_review → execute_risky (open_deposit)
                     └→ replanner ⇄ … → finish
 ```
 
-| Компонент | Реалізація |
-|-----------|------------|
-| finance tools + `open_deposit` | депозит на ремонт / апгрейд |
-| `search_knowledge` | фінанси + тарифи / енергія дому |
-| `SqliteSaver` | спільний checkpointer (`thread_id`) |
+| Component | Implementation |
+|-----------|----------------|
+| finance tools + `open_deposit` | Deposit for repair / upgrade |
+| `search_knowledge` | Finance + tariffs / home energy |
+| `SqliteSaver` | Shared checkpointer (`thread_id`) |
 | HITL edit args | `open_deposit`, device, `save_report` |
 
-## 2. Продуктова модель
+## 2. Product model
 
-1. Рахунок за світло, кредит на тепловий насос, депозит на апгрейд.
-2. Діагностика котла, замків, алертів, тікетів; ризикові дії — після HITL.
-3. Дослідження Matter / Thread / HEMS / безпеки IoT → звіт після HITL.
-4. **Follow-up:** рекомендації зі звіту → billing або tech.
-5. **Multi-tenant:** YAML-профіль → політики HITL, devices, allowed_agents.
-6. FAQ / політики / пам'ять діалогу (`SqliteSaver`).
+1. Energy bill, heat-pump credit, upgrade deposit.
+2. Boiler / lock / alert / ticket diagnostics; risky actions after HITL.
+3. Research on Matter / Thread / HEMS / IoT security → report after HITL.
+4. **Follow-up:** report recommendations → billing or tech.
+5. **Multi-tenant:** YAML profile → HITL policies, devices, allowed_agents.
+6. FAQ / policies / dialog memory (`SqliteSaver`).
 
 ## 3. Multi-tenant
 
@@ -45,9 +45,9 @@ backlog   = tenants/demo_home/improvement_backlog.json
 reports   = tenants/demo_home/reports/
 ```
 
-Перший edge-tenant: `kushneruk_home`. Runtime-дані (db, chroma, ledgers) → `config.DATA` (`SMART_HOME_DATA`).
+First edge tenant: `kushneruk_home`. Runtime data (db, chroma, ledgers) → `config.DATA` (`SMART_HOME_DATA`).
 
-## 4. Маршрутизація
+## 4. Routing
 
 ```text
                     ┌─────────────┐
@@ -58,16 +58,16 @@ reports   = tenants/demo_home/reports/
        billing           tech          research        general
 ```
 
-| Маршрут | Коли | Tools |
-|---------|------|-------|
-| **billing** | рахунки, кредит, депозит, HEMS/Matter фінанси | finance + `search_knowledge` + MCP `get_energy_bill` |
-| **tech** | пристрої, алерти, тікети, міграція протоколів | home tools + MCP + `knowledge_search` |
-| **research** | звіти, тренди, порівняння протоколів | sub-pipeline §4 |
-| **general** | fallback без tools | — |
+| Route | When | Tools |
+|-------|------|-------|
+| **billing** | bills, credit, deposit, HEMS/Matter finance | finance + `search_knowledge` + MCP `get_energy_bill` |
+| **tech** | devices, alerts, tickets, protocol migration | home tools + MCP + `knowledge_search` |
+| **research** | reports, trends, protocol comparisons | sub-pipeline §5 |
+| **general** | fallback without tools | — |
 
 `RouteDecision`: `billing | tech | researcher | general`.
 
-### Follow-up зі звіту
+### Report follow-up
 
 ```text
 HITL save_report
@@ -75,9 +75,9 @@ HITL save_report
   → improvement_backlog.json + state.improvement_backlog
   → index_report_to_rag (knowledge.py + knowledge_home.py)
 
-Новий запит: «Реалізуй рекомендацію #N з останнього звіту»
+New query: “Implement recommendation #N from the latest report”
   → supervisor → billing (energy/billing) | tech (protocol/security/tech)
-  → active_improvement у контексті billing_node / tech_node
+  → active_improvement in billing_node / tech_node context
 ```
 
 ## 5. Research sub-pipeline
@@ -86,13 +86,13 @@ HITL save_report
 Supervisor → researcher → analyst → writer → HITL → save_report → backlog + RAG
 ```
 
-| Роль | Allowlist |
+| Role | Allowlist |
 |------|-----------|
 | researcher | `search_web`, `fetch_url`, `read_document` |
 | analyst | `check_facts`, `read_document`, `fetch_url` |
 | writer | `save_report`, `check_facts`, `read_document` |
 
-Веб-пошук: Tavily (`TAVILY_API_KEY`) або DuckDuckGo (`ddgs`).
+Web search: Tavily (`TAVILY_API_KEY`) or DuckDuckGo (`ddgs`).
 
 ## 6. MCP
 
@@ -103,10 +103,10 @@ Supervisor → researcher → analyst → writer → HITL → save_report → ba
 
 HITL: `set_device_state`, `device_control`, `save_report`, `open_deposit`.
 
-## 7. Патерни
+## 7. Patterns
 
-| Патерн | Де |
-|--------|-----|
+| Pattern | Where |
+|---------|-------|
 | ReAct | tech |
 | Plan-and-Execute | billing |
 | RAG | `search_knowledge`, `knowledge_search`, indexed reports |
@@ -117,13 +117,13 @@ HITL: `set_device_state`, `device_control`, `save_report`, `open_deposit`.
 | Guardrails | input / tool / output / rate |
 | Observability | LangSmith (optional) |
 
-## 8. Приклади запитів
+## 8. Example queries
 
-1. «Рахунок за серпень і кредит на тепловий насос» → billing.
-2. «Чому ALT-002 і що з котлом?» → tech.
-3. «Звіт Matter vs Zigbee 500+ слів» → research → backlog.
-4. «Реалізуй рекомендацію #2 з останнього звіту» → billing або tech.
-5. «Unlock вхідні двері» → tech + HITL.
+1. “August bill and heat-pump credit” → billing.
+2. “Why ALT-002 and what about the boiler?” → tech.
+3. “Matter vs Zigbee report, 500+ words” → research → backlog.
+4. “Implement recommendation #2 from the latest report” → billing or tech.
+5. “Unlock front door” → tech + HITL.
 
 ## 9. Edge (mini PC)
 
@@ -134,23 +134,23 @@ Telegram / HTTP :8080 → edge/gateway.py → mas_langgraph
 ```
 
 Docker: `edge/Dockerfile` + `edge/docker-compose.yml`. OEM: `edge/oem-provision.sh`.  
-Деталі: [edge/README.md](edge/README.md), продукт: [docs/MVP.md](docs/MVP.md).
+Details: [edge/README.md](edge/README.md), product: [docs/MVP.md](docs/MVP.md).
 
-## 10. Карта файлів
+## 10. File map
 
-| Файл | Роль |
+| File | Role |
 |------|------|
-| `mas_langgraph.py` | основний MAS |
-| `agent_runner.py` | bind_tools ReAct, LLM Plan-and-Execute billing |
+| `mas_langgraph.py` | Main MAS |
+| `agent_runner.py` | `bind_tools` ReAct, LLM Plan-and-Execute billing |
 | `config.py` | `ROOT` / `DATA` (`SMART_HOME_DATA`) |
 | `improvement_backlog.py` | recommendations + RAG index + follow-up parser |
 | `mcp_server.py` | FastMCP |
-| `research_kb.py` | веб + KB + save_report |
+| `research_kb.py` | web + KB + `save_report` |
 | `tools_legacy.py`, `knowledge.py` | billing |
 | `tools_home.py`, `knowledge_home.py` | tech |
-| `guardrails.py`, `hitl.py` | безпека |
+| `guardrails.py`, `hitl.py` | security |
 | `observability.py`, `evals.py`, `red_team.py` | evals / tracing |
-| `mas_crewai.py`, `COMPARISON.md` | CrewAI порівняння |
-| `tenant_onboarding.py`, `tenants/*.yaml` | multi-tenant профілі |
-| `onboard_tenant.py` | CLI онбордингу |
+| `mas_crewai.py`, `COMPARISON.md` | CrewAI comparison |
+| `tenant_onboarding.py`, `tenants/*.yaml` | multi-tenant profiles |
+| `onboard_tenant.py` | onboarding CLI |
 | `edge/` | Docker, gateway API, Telegram HITL, OEM scripts |

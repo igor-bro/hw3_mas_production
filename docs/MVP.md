@@ -198,20 +198,19 @@ OWASP ASI08 (irreversible) — HITL; ASI03 — privilege per tenant role.
 ## 8. Стек і репозиторій
 
 ```text
-hw3_mas_production/
+smart-home-multi-agent-system/
   edge/
     docker-compose.yml
     Dockerfile
     gateway.py               # HTTP /chat /hitl
     hitl_telegram.py         # Telegram + HITL buttons
     first-run.sh / install.sh / oem-provision.sh
-    mcp_ha.py                # Phase 3 — ще ні
-    wizard.py                # Phase 4 — ще ні
-  cloud/                     # Phase 5 — опційно
+    mcp_ha.py                # Phase 3 — not yet
+    wizard.py                # Phase 4 — not yet
+  cloud/                     # Phase 5 — optional
   docs/
     MVP.md
     MINI_PC_SETUP.md
-    COMMIT.md
     OWASP_MATRIX.md
 ```
 
@@ -288,7 +287,7 @@ hw3_mas_production/
 | Multi-tenant на одному сервері багатьох домів? | **Ні** для MVP; 1 дім = 1 edge install |
 | Cloud device control? | **Заборонено** |
 | LLM? | Cloud optional; можна local later |
-| База коду? | Поточний `hw3_mas_production` |
+| База коду? | Поточний `smart-home-multi-agent-system` |
 
 ---
 

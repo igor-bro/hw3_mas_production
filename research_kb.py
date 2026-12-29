@@ -290,7 +290,7 @@ def fetch_url_payload(url: str) -> dict[str, Any]:
         with httpx.Client(
             timeout=_FETCH_TIMEOUT,
             follow_redirects=True,
-            headers={"User-Agent": "hw3-mas-smarthome-research/1.0"},
+            headers={"User-Agent": "smart-home-mas-research/1.0"},
         ) as client:
             resp = client.get(raw)
             resp.raise_for_status()
